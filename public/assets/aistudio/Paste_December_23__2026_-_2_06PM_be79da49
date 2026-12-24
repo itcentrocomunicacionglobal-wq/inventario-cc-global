@@ -1,0 +1,864 @@
+
+BLOQUE 4 DE 6 — PARTES 13 A 16
+PROYECTO: INVENTARIO CC-GLOBAL
+
+IMPORTANTE:
+Implementa estos módulos como funcionalidades reales dentro de la arquitectura existente. Reutiliza los modelos, servicios, permisos, componentes, historial y persistencia definidos en las partes anteriores. No crees bases de datos paralelas ni dupliques registros de laptops. No agregues botones decorativos ni operaciones simuladas. Toda operación debe validar los datos, actualizar la información persistida y registrar el evento correspondiente en el historial.
+
+============================================================
+PARTE 13. MÓDULO DE ASIGNACIONES, CAMBIOS DE EQUIPO, LIBERACIONES, BAJAS Y RENUNCIAS
+============================================================
+
+OBJETIVO:
+Crear el módulo operativo de asignaciones de equipos a colaboradores. Debe permitir asignar una laptop, cambiar el equipo asignado, liberar una laptop y registrar bajas o renuncias de colaboradores, manteniendo la trazabilidad completa de cada movimiento.
+
+COMPONENTES PROPUESTOS:
+
+- AssignmentsPage.tsx
+- AssignmentForm.tsx
+- AssignmentDetailModal.tsx
+- QuickEquipmentChangeModal.tsx
+- ReleaseEquipmentModal.tsx
+- EmployeeEquipmentHistory.tsx
+- AssignmentService.ts
+- AssignmentValidation.ts
+
+13.1. CONSULTA DE EQUIPOS DISPONIBLES
+
+Mostrar únicamente equipos cuyo estado principal sea DISPONIBLE y que no estén bloqueados por una operación incompatible.
+
+Columnas:
+- Consecutivo.
+- Serial.
+- Marca.
+- Modelo.
+- Departamento o ubicación actual.
+- Condición.
+- Indicadores existentes.
+- Comentarios.
+
+Permitir búsqueda por:
+- Serial.
+- Consecutivo.
+- Marca.
+- Modelo.
+
+Antes de asignar, validar nuevamente que el equipo continúe disponible. No confiar únicamente en el resultado mostrado en pantalla, porque el registro pudo cambiar durante la sesión.
+
+13.2. SELECCIÓN DEL COLABORADOR
+
+Permitir buscar colaboradores por:
+- Nombre completo.
+- Cédula.
+- Departamento.
+- Cargo.
+
+Mostrar la información del colaborador seleccionado:
+- Nombre completo.
+- Cédula.
+- Departamento.
+- Cargo.
+- Estado laboral, cuando esté disponible.
+- Equipo actualmente asignado, si existe.
+
+Evitar asignar equipos a colaboradores inexistentes o duplicar asignaciones activas cuando las reglas de negocio no lo permitan.
+
+13.3. FORMULARIO DE ASIGNACIÓN
+
+Campos obligatorios:
+- Equipo seleccionado.
+- Colaborador.
+- Cédula.
+- Departamento.
+- Fecha y hora de asignación.
+- Operador responsable.
+- Tipo de asignación.
+- Motivo u observaciones, cuando corresponda.
+
+El sistema debe obtener automáticamente:
+- Fecha y hora local de Nicaragua.
+- Usuario autenticado que realiza la operación.
+- Firma o identificación del operador mediante getCurrentActorSignature().
+
+No permitir que el operador sustituya manualmente su identidad por otra persona.
+
+Al confirmar la asignación:
+
+1. Verificar que el equipo exista.
+2. Verificar que su estado sea DISPONIBLE.
+3. Verificar que no exista una asignación incompatible.
+4. Validar los datos del colaborador.
+5. Validar que la cédula tenga el formato 000-000000-0000A.
+6. Actualizar el equipo a estado ASIGNADO.
+7. Guardar la relación con el colaborador.
+8. Guardar fecha y hora.
+9. Guardar el operador responsable.
+10. Registrar un evento de asignación en el historial.
+11. Actualizar Dashboard, estadísticas, tabla principal y búsquedas.
+12. Mostrar confirmación únicamente después de guardar correctamente.
+
+No borrar eventos anteriores del historial.
+
+13.4. CAMBIO RÁPIDO DE EQUIPO
+
+Crear una operación especial para sustituir una laptop por otra sin obligar al operador a realizar manualmente dos procesos independientes.
+
+Flujo:
+
+1. Buscar al colaborador.
+2. Identificar su laptop actualmente asignada.
+3. Mostrar los datos del equipo anterior.
+4. Seleccionar la laptop nueva.
+5. Validar que la laptop nueva esté DISPONIBLE.
+6. Solicitar el motivo del cambio.
+7. Mostrar una pantalla de confirmación con ambos equipos.
+8. Ejecutar la operación como una única transacción lógica.
+9. Liberar el equipo anterior.
+10. Asignar el equipo nuevo al mismo colaborador.
+11. Conservar la cédula y los datos del colaborador.
+12. Registrar dos eventos relacionados: liberación del equipo anterior y asignación del nuevo.
+13. Guardar un identificador común de operación para relacionar ambos movimientos.
+
+El equipo anterior debe quedar DISPONIBLE, salvo que el operador seleccione y justifique un proceso distinto permitido por las reglas del inventario.
+
+El equipo nuevo debe quedar ASIGNADO.
+
+No permitir que el proceso termine a medias. Si alguna validación falla, no ejecutar cambios parciales.
+
+Incluir opción para documentar el estado físico del equipo anterior y observaciones sobre el motivo de sustitución.
+
+13.5. LIBERACIÓN DE EQUIPO
+
+Crear un formulario de liberación con:
+
+- Equipo.
+- Colaborador que lo devuelve.
+- Fecha y hora.
+- Operador responsable.
+- Motivo de liberación.
+- Observaciones.
+- Estado físico al momento de recibirlo.
+- Confirmación de recepción.
+
+Motivos disponibles:
+- Devolución voluntaria.
+- Cambio de equipo.
+- Renuncia.
+- Baja laboral.
+- Traslado de colaborador.
+- Otro.
+
+Al confirmar:
+
+1. Verificar la asignación activa.
+2. Registrar el evento de liberación.
+3. Cambiar el estado principal a DISPONIBLE.
+4. Limpiar los datos de asignación actual.
+5. Retirar la relación activa con el colaborador.
+6. Limpiar los datos que deban dejar de mostrarse como actuales, incluyendo cédula vinculada a la asignación y fotografía del colaborador cuando corresponda.
+7. Desactivar los indicadores de líder y teletrabajo vinculados a esa asignación, conforme a las reglas del sistema.
+8. Conservar el serial, consecutivo, marca, modelo, historial y datos técnicos del equipo.
+9. Mantener el historial completo de la asignación anterior.
+10. Actualizar las vistas y estadísticas.
+
+No eliminar físicamente al colaborador ni el historial.
+
+13.6. BAJAS Y RENUNCIAS
+
+Permitir registrar la baja o renuncia de un colaborador y revisar los equipos que tiene asignados antes de completar la operación.
+
+Mostrar:
+- Nombre del colaborador.
+- Cédula.
+- Departamento.
+- Equipos asignados.
+- Seriales.
+- Consecutivos.
+- Estado de cada equipo.
+
+Solicitar:
+- Tipo de movimiento: baja o renuncia.
+- Fecha efectiva.
+- Motivo.
+- Observaciones.
+- Operador responsable.
+
+No permitir finalizar una baja con equipos asignados sin resolver.
+
+El operador debe poder:
+- Liberar los equipos recibidos.
+- Registrar equipos pendientes de devolución.
+- Documentar equipos extraviados mediante el módulo correspondiente.
+- Dejar constancia de observaciones.
+
+Cada equipo debe conservar su propio evento de liberación, pérdida o incidencia.
+
+No cambiar automáticamente el estado de equipos sin registrar el motivo y la trazabilidad.
+
+13.7. HISTORIAL DE ASIGNACIONES
+
+Mostrar por colaborador:
+- Equipo asignado actualmente.
+- Equipos anteriores.
+- Fechas de entrega y devolución.
+- Motivo del cambio.
+- Operador que realizó cada movimiento.
+- Observaciones.
+- Eventos relacionados.
+
+Mostrar también el historial desde la ficha individual de cada laptop.
+
+13.8. PERMISOS
+
+IT:
+- Crear asignaciones.
+- Cambiar equipos.
+- Liberar equipos.
+- Registrar devoluciones.
+- Consultar historial.
+
+RRHH:
+- Consultar asignaciones.
+- Consultar historial de colaboradores.
+- Participar en procesos de baja y renuncia conforme a sus permisos.
+- Consultar información laboral autorizada.
+
+SUPER_ADMIN:
+- Acceso completo.
+
+13.9. CRITERIOS DE ACEPTACIÓN
+
+- Una laptop DISPONIBLE puede asignarse correctamente.
+- Una laptop ASIGNADA no puede asignarse nuevamente como disponible.
+- El cambio rápido actualiza ambos equipos correctamente.
+- La liberación deja el equipo en DISPONIBLE.
+- La baja o renuncia no elimina historial.
+- Los eventos muestran operador, fecha, hora y motivo.
+- Los cambios se reflejan en las demás pantallas.
+- Los errores no producen actualizaciones parciales.
+
+============================================================
+PARTE 14. MÓDULO DE PRÉSTAMOS TEMPORALES Y DEVOLUCIONES
+============================================================
+
+OBJETIVO:
+Controlar equipos entregados temporalmente a colaboradores, visitantes u otras personas, sin confundir el préstamo con una asignación permanente.
+
+COMPONENTES:
+
+- LoansPage.tsx
+- LoanForm.tsx
+- LoanDetailModal.tsx
+- LoanReturnModal.tsx
+- LoanService.ts
+- LoanHistory.tsx
+
+14.1. DIFERENCIAR PRÉSTAMO Y ASIGNACIÓN
+
+Un préstamo es temporal y debe tener una fecha de entrega y un proceso de devolución.
+
+No convertir automáticamente un préstamo en asignación permanente.
+
+El indicador isLoaned debe representar que existe un préstamo activo.
+
+El préstamo puede estar asociado a un equipo cuyo estado principal continúe siendo DISPONIBLE, de acuerdo con la regla definida para este inventario.
+
+No modificar el estado principal a ASIGNADO únicamente por el hecho de prestar el equipo.
+
+La disponibilidad operativa debe considerar si existe un préstamo activo. Un equipo prestado no debe aparecer como disponible para un nuevo préstamo o asignación mientras no se haya devuelto.
+
+14.2. FORMULARIO DE PRÉSTAMO
+
+Campos:
+
+- Equipo.
+- Serial.
+- Consecutivo.
+- Persona que recibe.
+- Cédula, cuando corresponda.
+- Departamento.
+- Motivo del préstamo.
+- Fecha y hora de entrega.
+- Fecha prevista de devolución.
+- Operador que entrega.
+- Observaciones.
+- Accesorios entregados.
+- Estado físico del equipo al entregarlo.
+
+Permitir registrar préstamos a colaboradores y a personas externas autorizadas.
+
+Para personas externas, permitir registrar nombre y documento de identificación cuando corresponda, sin exigir que exista un registro laboral.
+
+14.3. VALIDACIONES
+
+Antes de guardar:
+
+- Verificar que el equipo exista.
+- Verificar que no tenga otro préstamo activo.
+- Verificar que no esté en mantenimiento interior.
+- Verificar que no esté marcado como perdido.
+- Verificar que no tenga una condición incompatible con el préstamo.
+- Validar la fecha de devolución prevista.
+- Validar la identidad del responsable de recibir el equipo.
+
+No permitir fechas de devolución anteriores a la entrega.
+
+14.4. CONFIRMACIÓN DEL PRÉSTAMO
+
+Al confirmar:
+
+1. Crear un registro independiente de préstamo.
+2. Relacionarlo con la laptop.
+3. Activar isLoaned.
+4. Guardar los datos del receptor.
+5. Guardar fecha y hora de entrega.
+6. Guardar fecha prevista de devolución.
+7. Guardar operador responsable.
+8. Registrar evento en el historial de la laptop.
+9. Actualizar el listado de préstamos activos.
+10. Actualizar los indicadores correspondientes.
+
+No sobrescribir los datos de una asignación permanente existente.
+
+14.5. LISTADO DE PRÉSTAMOS
+
+Crear pestañas o filtros:
+
+- Préstamos activos.
+- Próximos a vencer.
+- Vencidos.
+- Devueltos.
+- Todos.
+
+Columnas:
+- Consecutivo.
+- Serial.
+- Modelo.
+- Persona que recibió.
+- Fecha de entrega.
+- Fecha prevista de devolución.
+- Días transcurridos.
+- Operador responsable.
+- Estado del préstamo.
+
+Los préstamos vencidos deben destacarse visualmente, sin modificar automáticamente el registro.
+
+14.6. DEVOLUCIÓN
+
+Crear un formulario de devolución:
+
+- Préstamo.
+- Equipo.
+- Persona que devuelve.
+- Fecha y hora de devolución.
+- Operador receptor.
+- Estado físico al recibir.
+- Accesorios devueltos.
+- Observaciones.
+- Incidencias encontradas.
+
+Al confirmar:
+
+1. Verificar que el préstamo esté activo.
+2. Registrar la devolución.
+3. Guardar la fecha y hora real.
+4. Desactivar isLoaned.
+5. Marcar el préstamo como devuelto.
+6. Registrar el evento en el historial.
+7. Actualizar la disponibilidad operativa del equipo.
+8. Mantener el estado principal según las reglas del inventario.
+9. Actualizar Dashboard y listados.
+
+Si se detecta daño, no marcar automáticamente el equipo como DISPONIBLE sin permitir que el operador registre la incidencia y determine si debe enviarse a mantenimiento.
+
+14.7. HISTORIAL
+
+Cada préstamo debe conservar:
+- Entrega.
+- Devolución.
+- Persona responsable.
+- Operador que entregó.
+- Operador que recibió.
+- Fechas.
+- Observaciones.
+- Estado físico.
+- Incidencias.
+
+No eliminar préstamos anteriores.
+
+14.8. PERMISOS
+
+IT:
+- Crear préstamos.
+- Entregar equipos.
+- Registrar devoluciones.
+- Consultar historial.
+
+RRHH:
+- Consultar préstamos de colaboradores.
+- Consultar datos autorizados.
+
+SUPER_ADMIN:
+- Acceso completo.
+
+14.9. CRITERIOS DE ACEPTACIÓN
+
+- No se puede prestar dos veces el mismo equipo simultáneamente.
+- Un préstamo no se confunde con una asignación permanente.
+- La devolución desactiva correctamente isLoaned.
+- Los préstamos vencidos se identifican.
+- El historial permanece disponible.
+- Las incidencias de devolución quedan registradas.
+
+============================================================
+PARTE 15. MÓDULO DE GARANTÍAS DE FÁBRICA Y PROVEEDORES
+============================================================
+
+OBJETIVO:
+Administrar las garantías de laptops y otros equipos, incluyendo vigencias, proveedores, reclamaciones, reparaciones externas, números de caso y seguimiento.
+
+COMPONENTES:
+
+- WarrantiesPage.tsx
+- WarrantyForm.tsx
+- WarrantyDetailModal.tsx
+- WarrantyClaimForm.tsx
+- WarrantyService.ts
+- WarrantyExpirationAlerts.tsx
+
+15.1. DIFERENCIAR GARANTÍA Y MANTENIMIENTO INTERIOR
+
+La garantía representa la cobertura del fabricante o proveedor.
+
+El mantenimiento interior representa una intervención gestionada internamente por IT.
+
+No mezclar ambos procesos ni utilizar un único formulario para los dos.
+
+El indicador isWarranty debe reflejar una garantía activa o un proceso de garantía asociado al equipo, según el modelo de datos definido.
+
+La información de garantía debe estar vinculada al registro original de la laptop.
+
+15.2. DATOS DE GARANTÍA
+
+Campos:
+
+- Equipo relacionado.
+- Serial.
+- Consecutivo.
+- Marca.
+- Modelo.
+- Proveedor.
+- Fabricante.
+- Fecha de compra.
+- Fecha de inicio de garantía.
+- Fecha de vencimiento.
+- Duración de garantía.
+- Número de factura.
+- Número de orden de compra.
+- Tipo de cobertura.
+- Condiciones de garantía.
+- Contacto del proveedor.
+- Teléfono.
+- Correo electrónico.
+- Observaciones.
+- Documentos adjuntos, si la persistencia disponible lo permite.
+
+Permitir registrar los datos conocidos y dejar campos opcionales sin inventar información.
+
+15.3. TIPOS DE COBERTURA
+
+Permitir clasificar:
+- Garantía de fábrica.
+- Garantía de proveedor.
+- Garantía extendida.
+- Garantía por reparación.
+- Otra.
+
+15.4. ESTADOS DEL PROCESO DE GARANTÍA
+
+Crear estados internos del expediente de garantía, independientes del estado principal de la laptop:
+
+- REGISTRADA.
+- ACTIVA.
+- RECLAMO_ABIERTO.
+- ENVIADA_PROVEEDOR.
+- EN_REPARACION.
+- DEVUELTA.
+- VENCIDA.
+- CERRADA.
+
+Estos estados describen el proceso de garantía y no reemplazan ASIGNADO, DISPONIBLE o MANTENIMIENTO_INTERIOR.
+
+15.5. REGISTRO DE RECLAMACIÓN
+
+Permitir crear una reclamación vinculada a una garantía:
+
+- Fecha de reclamación.
+- Descripción de la falla.
+- Diagnóstico inicial.
+- Proveedor contactado.
+- Número de caso.
+- Operador responsable.
+- Evidencia.
+- Fecha de envío.
+- Fecha estimada de respuesta.
+- Observaciones.
+
+Cada reclamación debe tener su propio historial.
+
+15.6. SEGUIMIENTO
+
+Mostrar:
+- Garantías activas.
+- Garantías próximas a vencer.
+- Garantías vencidas.
+- Reclamaciones abiertas.
+- Equipos enviados al proveedor.
+- Equipos pendientes de devolución.
+- Garantías cerradas.
+
+Permitir filtrar por proveedor, marca, modelo, fechas y estado de expediente.
+
+15.7. ALERTAS DE VENCIMIENTO
+
+Calcular los días restantes utilizando fechas reales.
+
+Mostrar avisos configurables para:
+- 90 días.
+- 60 días.
+- 30 días.
+- 15 días.
+- Garantía vencida.
+
+Los avisos deben ser informativos. No modificar automáticamente el estado del equipo.
+
+No enviar correos o WhatsApp desde esta etapa si no existe una integración real. Preparar el servicio para una futura integración desde Visual Studio Code.
+
+15.8. DOCUMENTACIÓN
+
+Permitir asociar:
+- Facturas.
+- Órdenes de compra.
+- Comprobantes.
+- Reportes técnicos.
+- Documentos del proveedor.
+
+Si la aplicación todavía funciona únicamente en frontend, utilizar almacenamiento local apropiado y mostrar claramente las limitaciones de persistencia. No simular una subida exitosa a un servidor inexistente.
+
+15.9. PERMISOS
+
+IT:
+- Registrar garantías.
+- Crear reclamaciones.
+- Actualizar seguimiento.
+- Registrar envíos y devoluciones.
+
+RRHH:
+- Consulta de información autorizada.
+
+SUPER_ADMIN:
+- Acceso completo.
+
+15.10. CRITERIOS DE ACEPTACIÓN
+
+- Cada garantía está vinculada al equipo correcto.
+- Los vencimientos se calculan correctamente.
+- Los expedientes mantienen su historial.
+- Los estados de garantía no sustituyen el estado principal del inventario.
+- Las reclamaciones se pueden consultar individualmente.
+- Las alertas no cambian datos sin intervención del operador.
+
+============================================================
+PARTE 16. MÓDULO DE MANTENIMIENTO INTERIOR IT / M&G
+============================================================
+
+OBJETIVO:
+Controlar los equipos que ingresan a mantenimiento interno, incluyendo diagnóstico, reparaciones, repuestos, responsables técnicos, seguimiento, equipo de respaldo y devolución al inventario.
+
+Este módulo representa trabajos gestionados internamente por IT y M&G, no reclamaciones de garantía externa.
+
+COMPONENTES:
+
+- InternalMaintenancePage.tsx
+- MaintenanceIntakeForm.tsx
+- MaintenanceDetailModal.tsx
+- MaintenanceDiagnosisForm.tsx
+- MaintenanceRepairForm.tsx
+- MaintenanceClosureForm.tsx
+- MaintenanceService.ts
+- MaintenanceHistory.tsx
+
+16.1. INGRESO A MANTENIMIENTO
+
+Permitir seleccionar una laptop existente y registrar:
+
+- Equipo.
+- Serial.
+- Consecutivo.
+- Marca.
+- Modelo.
+- Colaborador que lo entrega, si existe.
+- Departamento.
+- Fecha y hora de ingreso.
+- Operador que recibe.
+- Motivo del ingreso.
+- Descripción del problema.
+- Estado físico.
+- Accesorios recibidos.
+- Fotografías o evidencias.
+- Observaciones.
+
+No crear una segunda laptop para representar el mantenimiento. Crear un expediente de mantenimiento relacionado con el equipo original.
+
+16.2. CAMBIO DE ESTADO
+
+Al confirmar el ingreso:
+
+1. Verificar que el equipo exista.
+2. Verificar que no exista una operación incompatible.
+3. Registrar el evento de ingreso.
+4. Cambiar el estado principal del equipo a MANTENIMIENTO_INTERIOR.
+5. Conservar el historial de asignaciones anteriores.
+6. Registrar el responsable técnico.
+7. Crear el expediente de mantenimiento.
+8. Actualizar Dashboard, estadísticas y tabla principal.
+
+Si el equipo estaba asignado, solicitar que se documente la recepción y la situación de la asignación antes de completar el ingreso.
+
+No eliminar información del colaborador del historial.
+
+16.3. EXPEDIENTE DE MANTENIMIENTO
+
+Cada expediente debe contener:
+
+- Identificador único.
+- Equipo relacionado.
+- Fecha de apertura.
+- Motivo.
+- Diagnóstico.
+- Técnico responsable.
+- Prioridad.
+- Estado del expediente.
+- Reparaciones realizadas.
+- Repuestos utilizados.
+- Tiempo de trabajo.
+- Costos, si se registran.
+- Observaciones.
+- Evidencias.
+- Fecha de cierre.
+
+Estados del expediente:
+
+- RECIBIDO.
+- EN_DIAGNOSTICO.
+- PENDIENTE_REPUESTO.
+- EN_REPARACION.
+- EN_PRUEBAS.
+- REPARADO.
+- NO_REPARABLE.
+- CERRADO.
+
+Estos estados son internos del mantenimiento y no sustituyen los tres estados principales del inventario.
+
+16.4. DIAGNÓSTICO
+
+Crear formulario con:
+
+- Falla reportada.
+- Diagnóstico técnico.
+- Componentes afectados.
+- Pruebas realizadas.
+- Resultado de las pruebas.
+- Recomendación.
+- Técnico responsable.
+- Fecha y hora.
+
+Permitir guardar avances sin cerrar el expediente.
+
+Cada modificación importante debe generar un evento de historial.
+
+16.5. REPARACIÓN Y REPUESTOS
+
+Permitir registrar:
+
+- Trabajo realizado.
+- Componente reparado.
+- Componente reemplazado.
+- Repuesto utilizado.
+- Cantidad.
+- Número de parte, cuando exista.
+- Costo, si se conoce.
+- Fecha de intervención.
+- Técnico responsable.
+- Resultado.
+
+No inventar precios ni números de parte.
+
+No implementar un almacén de repuestos ficticio. Si se necesita un catálogo de repuestos, permitir registrar manualmente los datos y preparar la integración futura.
+
+16.6. EQUIPO DE RESPALDO
+
+Permitir asociar una laptop de respaldo al expediente de mantenimiento.
+
+Datos:
+- Equipo en mantenimiento.
+- Equipo de respaldo.
+- Colaborador que recibe el respaldo.
+- Fecha de entrega.
+- Fecha prevista de devolución.
+- Operador responsable.
+- Observaciones.
+
+El equipo de respaldo debe seguir siendo un registro independiente del inventario.
+
+No duplicar seriales ni consecutivos.
+
+Si el equipo de respaldo se entrega mediante préstamo temporal, utilizar el módulo de préstamos y relacionar el préstamo con el expediente de mantenimiento.
+
+Si se realiza una asignación formal, utilizar el módulo de asignaciones.
+
+No cambiar el estado del equipo de respaldo sin registrar su operación correspondiente.
+
+16.7. PRUEBAS Y CIERRE
+
+Antes de cerrar un expediente, solicitar:
+
+- Diagnóstico final.
+- Reparación realizada.
+- Resultado de pruebas.
+- Estado físico final.
+- Técnico responsable.
+- Fecha y hora de cierre.
+- Observaciones.
+
+Opciones de cierre:
+
+A. EQUIPO REPARADO:
+- Registrar reparación.
+- Confirmar pruebas satisfactorias.
+- Cambiar el estado principal a DISPONIBLE, salvo que exista una operación posterior de asignación.
+- Cerrar el expediente.
+
+B. EQUIPO NO REPARABLE:
+- Registrar el diagnóstico.
+- Registrar el motivo.
+- No declarar automáticamente el equipo perdido.
+- Mantener el expediente cerrado con su resultado.
+- Permitir que el operador gestione posteriormente la baja conforme al proceso autorizado.
+
+C. PENDIENTE:
+- Mantener el equipo en MANTENIMIENTO_INTERIOR.
+- No cerrar el expediente.
+- Conservar el responsable y las observaciones.
+
+No permitir cerrar un expediente si faltan los campos obligatorios del resultado seleccionado.
+
+16.8. HISTORIAL DE MANTENIMIENTO
+
+Mostrar:
+- Fecha de ingreso.
+- Diagnósticos.
+- Técnicos.
+- Reparaciones.
+- Repuestos.
+- Equipo de respaldo.
+- Pruebas.
+- Fecha de cierre.
+- Resultado final.
+
+El historial debe estar disponible desde:
+- La ficha de la laptop.
+- El módulo de mantenimiento.
+- La consulta de historial general.
+
+16.9. INDICADORES DEL MÓDULO
+
+Mostrar información calculada a partir de expedientes reales:
+
+- Equipos actualmente en mantenimiento.
+- Expedientes abiertos.
+- Equipos en diagnóstico.
+- Equipos pendientes de repuestos.
+- Equipos en reparación.
+- Equipos en pruebas.
+- Equipos reparados.
+- Equipos no reparables.
+- Tiempo promedio de mantenimiento, si existen suficientes fechas reales.
+
+No utilizar números de demostración en el Dashboard.
+
+16.10. PERMISOS
+
+IT:
+- Recibir equipos.
+- Crear expedientes.
+- Diagnosticar.
+- Registrar reparaciones.
+- Gestionar equipos de respaldo.
+- Cerrar expedientes según permisos.
+
+RRHH:
+- Consultar información autorizada sobre equipos y disponibilidad de colaboradores.
+- Consultar seguimiento cuando corresponda.
+
+SUPER_ADMIN:
+- Acceso completo.
+
+16.11. CRITERIOS DE ACEPTACIÓN
+
+- El ingreso cambia correctamente el estado principal a MANTENIMIENTO_INTERIOR.
+- El expediente está vinculado al equipo original.
+- Los diagnósticos y reparaciones se conservan.
+- El equipo de respaldo no duplica registros.
+- Los préstamos de respaldo se gestionan mediante el módulo de préstamos.
+- Un equipo reparado puede regresar a DISPONIBLE.
+- Un equipo pendiente permanece en mantenimiento.
+- El cierre conserva toda la trazabilidad.
+- Las estadísticas se calculan a partir de datos reales.
+
+============================================================
+REGLAS GENERALES OBLIGATORIAS PARA LAS PARTES 13 A 16
+============================================================
+
+1. Todos los movimientos deben utilizar los servicios centrales de inventario y auditoría.
+
+2. No modificar directamente registros desde componentes visuales. Los componentes deben llamar a los servicios correspondientes.
+
+3. Mantener coherencia entre:
+   - Registro de laptop.
+   - Estado principal.
+   - Indicadores independientes.
+   - Asignaciones.
+   - Préstamos.
+   - Garantías.
+   - Mantenimiento.
+   - Historial.
+   - Dashboard.
+   - Estadísticas.
+
+4. Todas las operaciones deben registrar:
+   - Identificador del evento.
+   - Identificador del equipo.
+   - Tipo de evento.
+   - Fecha y hora.
+   - Actor responsable.
+   - Motivo.
+   - Datos relevantes anteriores y posteriores, cuando corresponda.
+
+5. Utilizar la zona horaria America/Managua.
+
+6. No borrar historial para corregir errores. Si una operación se revierte, registrar un evento de reversión.
+
+7. Antes de una operación irreversible, mostrar confirmación con los datos que se modificarán.
+
+8. No permitir que un error de persistencia se muestre como operación exitosa.
+
+9. Aplicar validaciones tanto en formularios como en la capa de servicios.
+
+10. Preparar la arquitectura para que estos servicios puedan conectarse posteriormente al backend Django REST Framework y MySQL, sin reescribir toda la interfaz.
+
+11. No desarrollar todavía automatizaciones externas de WhatsApp, correo, inteligencia artificial o sincronización con Rouji. Esas integraciones se implementarán posteriormente en Visual Studio Code.
+
+12. No crear datos ficticios para hacer que los módulos parezcan funcionales. Si no hay registros, mostrar estados vacíos claros y opciones para comenzar a registrar información.
+
+FIN DEL BLOQUE 4 DE 6.
